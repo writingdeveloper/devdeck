@@ -105,6 +105,14 @@ export interface OpenReq { path: string; name: string; staleLevel: StaleLevel; b
 
 const live = new Map<string, Live>();
 /** Each tile's "do not draw while hidden" guard, by its element (which outlives a rebind of its id). */
+/**
+ * A hyperlink a program printed with OSC 8 (Claude Code does, for every address it shows): the text on
+ * screen is a label and the address travels in the escape, so the link provider below, which reads
+ * the text, never sees it. Left to itself xterm asks with window.confirm and then calls window.open,
+ * and this app denies window.open for every window: the question appeared and nothing opened. It
+ * goes where a typed-out address goes: main, which opens http(s) and nothing else.
+ */
+const hyperlinkHandler = { activate: (_e: MouseEvent, uri: string): void => { void window.devdeck.cockpit.openLink(uri); } };
 const renderGuards = new WeakMap<HTMLElement, HiddenRenderGuard>();
 /** Is the pane the tiles are stacked in displayed (the deck is the open view)? Only the selected tile asks. */
 const termPaneDrawn = oncePerTask(() => isElementDrawn(termsEl));
@@ -1085,7 +1093,7 @@ async function buildTile(p: OpenReq): Promise<boolean> {
   el.classList.add('show');
   // No cursor blink: it is a repaint twice a second per visible terminal for the life of the app,
   // and the spinner beside the input already says whether the agent is busy.
-  const term = new Terminal({ fontFamily: 'Cascadia Mono, Consolas, monospace', fontSize: 12, theme: { background: '#0a0b0e' }, cursorBlink: false, scrollback: 10_000, windowsPty, allowProposedApi: true }); // markers and decorations (termMarks) are "proposed" API
+  const term = new Terminal({ fontFamily: 'Cascadia Mono, Consolas, monospace', fontSize: 12, theme: { background: '#0a0b0e' }, cursorBlink: false, scrollback: 10_000, windowsPty, allowProposedApi: true, linkHandler: hyperlinkHandler }); // markers and decorations (termMarks) are "proposed" API
   const fit = new FitAddon(); term.loadAddon(fit); term.open(el); fit.fit();
   el.dataset.termRenderer = 'dom'; // read by the perf/link harnesses and by anyone debugging a slow machine
   // Every tile but the selected one is display:none, and xterm goes on drawing those — a full screen

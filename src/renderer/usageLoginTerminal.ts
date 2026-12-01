@@ -51,7 +51,10 @@ export async function openUsageLoginTerminal(providerId: LoginProvider): Promise
   const terminalHost = document.createElement('div'); terminalHost.className = 'usage-login-terminal';
   dialog.append(head, note, terminalHost); overlay.appendChild(dialog); document.body.appendChild(overlay);
 
-  const term = new Terminal({ fontFamily: 'Cascadia Mono, Consolas, monospace', fontSize: 12, theme: { background: '#0a0b0e' }, cursorBlink: true, windowsPty });
+  const term = new Terminal({ fontFamily: 'Cascadia Mono, Consolas, monospace', fontSize: 12, theme: { background: '#0a0b0e' }, cursorBlink: true, windowsPty,
+    // An OSC 8 hyperlink (the sign-in address): xterm's own handler asks, then calls window.open, which
+    // this app denies — see hyperlinkHandler in cockpitView.ts.
+    linkHandler: { activate: (_e: MouseEvent, uri: string): void => { void window.devdeck.cockpit.openLink(uri); } } });
   const fit = new FitAddon(); term.loadAddon(fit); term.open(terminalHost); fit.fit();
   const resize = new ResizeObserver(() => {
     if (!active || active.overlay !== overlay) return;
