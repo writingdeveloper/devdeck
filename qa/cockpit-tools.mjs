@@ -74,6 +74,8 @@ out(filler('first', 70));
 out(${JSON.stringify(SHADE)} + '❯ 다음 단계' + ${JSON.stringify(RESET)} + '\\n');
 out(filler('second', 70));
 out('────────────────────────────────\\n❯ \\n────────────────────────────────\\n');
+// A hyperlink the way Claude Code prints one (OSC 8): the address is in the escape, not in the text.
+out('  report: \\x1b]8;;https://example.com/osc8-target?x=1\\x07OSC8LABEL\\x1b]8;;\\x07\\n');
 out('FIXTURE_READY\\n');
 // Claude Code's status protocol (OSC 7501): ask the terminal, then report once answered.
 const status = (fields) => process.stdout.write('\\x1b]7501;' + fields + '\\x07');
@@ -142,6 +144,31 @@ try {
     await win.locator('#shell-session-groups .shell-session', { hasText: 'Tools QA' }).click();
     await win.waitForFunction(() => [...document.querySelectorAll('.ck-term.show .xterm-rows')].some((r) => r.textContent.includes('FIXTURE_READY')), null, { timeout: 20000 });
     await win.waitForFunction(() => document.querySelector('#ck-header .ck-img-count')?.textContent === '1');
+  });
+
+  await check('a hyperlink Claude printed (OSC 8) opens in the browser on click, with no question in between', async () => {
+    // xterm's own handler for these asks with window.confirm and then calls window.open — which this
+    // app denies for every window, so the question appeared and nothing opened.
+    await app.evaluate(({ shell }) => { globalThis.__opened = []; shell.openExternal = async (u) => { globalThis.__opened.push(u); }; });
+    const asked = []; win.on('dialog', (d) => { asked.push(d.message()); void d.accept(); });
+    const at = await win.evaluate(() => {
+      const walker = document.createTreeWalker(document.querySelector('.ck-term.show .xterm-rows'), NodeFilter.SHOW_TEXT);
+      for (let n = walker.nextNode(); n; n = walker.nextNode()) {
+        const i = n.textContent.indexOf('OSC8LABEL');
+        if (i < 0) continue;
+        const range = document.createRange(); range.setStart(n, i + 2); range.setEnd(n, i + 5);
+        const r = range.getBoundingClientRect();
+        return { x: r.left + r.width / 2, y: r.top + r.height / 2 };
+      }
+      return null;
+    });
+    assert.ok(at, 'the hyperlink label is on screen');
+    await win.mouse.move(at.x - 3, at.y); await win.mouse.move(at.x, at.y);
+    await win.waitForTimeout(300); // xterm resolves the link under the pointer asynchronously
+    await win.mouse.click(at.x, at.y);
+    await win.waitForTimeout(500);
+    assert.deepEqual(await app.evaluate(() => globalThis.__opened), ['https://example.com/osc8-target?x=1']);
+    assert.deepEqual(asked, [], 'no confirm dialog');
   });
 
   await check('Claude\'s own status shows in the header: working, needs approval, done', async () => {
