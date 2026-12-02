@@ -1,6 +1,6 @@
 {
   "name": "devdeck",
-  "version": "1.50.1",
+  "version": "1.50.2",
   "description": "Project command deck — at-a-glance state + Claude Code, Codex, and Antigravity resume",
   "main": "dist/main/main.js",
   "type": "commonjs",
@@ -126,7 +126,7 @@
   },
   "dependencies": {
     "@fontsource-variable/geist": "5.3.0",
-    "@homebridge/node-pty-prebuilt-multiarch": "^0.13.1",
+    "@homebridge/node-pty-prebuilt-multiarch": "^0.15.0",
     "@xterm/addon-search": "^0.16.0",
     "electron-updater": "^6.8.11"
   },
