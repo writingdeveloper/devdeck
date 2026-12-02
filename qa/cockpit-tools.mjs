@@ -120,6 +120,10 @@ let failed = false;
 const check = async (name, fn) => { await fn(); console.log('PASS ' + name); };
 const typed = () => (existsSync(typedLog) ? readFileSync(typedLog, 'utf8') : '');
 const alive = (pid) => { try { process.kill(pid, 0); return true; } catch { return false; } };
+// Every fixture agent that got as far as starting its helper: { agent: pid, helper: pid }.
+const startedHelpers = () => readdirSync(helpers).map((f) => ({ agent: Number(f), helper: Number(readFileSync(join(helpers, f), 'utf8') || 0) })).filter((h) => h.helper > 0);
+// The agent of the workspace session that the clean-up closes, once it is known.
+let workspaceAgent = null;
 const waitTyped = async (needle, ms = 8000) => {
   for (const until = Date.now() + ms; Date.now() < until; await new Promise((r) => setTimeout(r, 100))) if (typed().includes(needle)) return;
   assert.fail(`the session never received ${JSON.stringify(needle)}; got ${JSON.stringify(typed().slice(-200))}`);
@@ -283,6 +287,7 @@ try {
 
   await check('a separate workspace: its own branch and folder, its changes in the header, and a clean-up that warns', async () => {
     const before = await win.locator('#shell-session-groups .shell-session').count();
+    const agentsBefore = new Set(startedHelpers().map((h) => h.agent));
     await win.locator('#ck-header .ck-wt-new').click();
     await win.waitForFunction((n) => document.querySelectorAll('#shell-session-groups .shell-session').length === n + 1, before, { timeout: 20000 });
     await win.waitForSelector('#ck-header .ck-wt-pill');
@@ -298,6 +303,15 @@ try {
     await win.locator('#shell-session-groups .shell-session', { hasText: name }).click();
     await win.waitForFunction(() => document.querySelector('#ck-header .ck-wt-pill')?.textContent?.includes('파일 1 '), null, { timeout: 15000 });
     await win.screenshot({ path: join(shots, '4-workspace.png') });
+    // The workspace's agent is up, helper and all, before its session is closed: a clean-up that only
+    // ever meets a shell still starting says nothing about closing a session that is running. (On a
+    // slow runner the clean-up used to get there first.)
+    for (const until = Date.now() + 30000; Date.now() < until;) {
+      workspaceAgent = startedHelpers().find((h) => !agentsBefore.has(h.agent)) ?? null;
+      if (workspaceAgent) break;
+      await new Promise((r) => setTimeout(r, 250));
+    }
+    assert.ok(workspaceAgent, 'the workspace session started its agent');
     // Cleaning up says what would be lost before anything is.
     await win.locator('#ck-header .ck-wt-clean').click();
     await win.waitForSelector('.ck-confirm-msg');
@@ -321,14 +335,12 @@ try {
     // The clean-up above closed the workspace's session. Its agent is gone either way — node-pty ends
     // what is attached to the console. The helper is what only the tree kill reaches, and the tree
     // kill needs the shell's real pid: 1.50.2 read it before node-pty knew it, and aimed at pid 0.
-    const started = () => readdirSync(helpers).map((f) => ({ agent: Number(f), helper: Number(readFileSync(join(helpers, f), 'utf8')) }));
-    const closed = () => started().filter((h) => !alive(h.agent));
-    for (const until = Date.now() + 10000; !closed().length && Date.now() < until;) await new Promise((r) => setTimeout(r, 250));
-    const seen = () => JSON.stringify(started().map((h) => ({ ...h, agentAlive: alive(h.agent), helperAlive: alive(h.helper) })));
-    assert.ok(closed().length >= 1, 'the closed session\'s agent has ended: ' + seen());
-    const strays = () => closed().filter((h) => alive(h.helper));
-    for (const until = Date.now() + 8000; strays().length && Date.now() < until;) await new Promise((r) => setTimeout(r, 250));
-    assert.deepEqual(strays(), [], 'no helper outlives the session that started it: ' + seen());
+    assert.ok(workspaceAgent, 'the workspace check ran and found its agent');
+    const { agent, helper } = workspaceAgent;
+    const seen = () => JSON.stringify({ agent, agentAlive: alive(agent), helper, helperAlive: alive(helper) });
+    for (const until = Date.now() + 10000; (alive(agent) || alive(helper)) && Date.now() < until;) await new Promise((r) => setTimeout(r, 250));
+    assert.equal(alive(agent), false, "the closed session's agent has ended: " + seen());
+    assert.equal(alive(helper), false, 'no helper outlives the session that started it: ' + seen());
   });
 
   await check('Claude\'s own background sessions are listed, the waiting one marked, and open by attaching', async () => {
