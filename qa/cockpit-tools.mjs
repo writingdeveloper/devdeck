@@ -298,7 +298,13 @@ try {
     await win.screenshot({ path: join(shots, '4-workspace-cleanup.png') });
     await win.locator('.ck-confirm-ok').click();
     for (const until = Date.now() + 15000; existsSync(wt) && Date.now() < until;) await new Promise((r) => setTimeout(r, 250));
-    assert.equal(existsSync(wt), false, 'the workspace folder is gone');
+    // When it is not, say what the app said and whether it is still there to ask: a refusal
+    // ("running", git's own error) and a main process that died look the same from the folder.
+    const why = existsSync(wt) ? await Promise.race([
+      win.evaluate(() => [...document.querySelectorAll('.toast')].map((t) => t.textContent).join(' | ')).catch((e) => 'window: ' + e.message),
+      new Promise((r) => setTimeout(() => r('window did not answer in 5 s'), 5000)),
+    ]) : '';
+    assert.equal(existsSync(wt), false, `the workspace folder is gone (app said: ${why}; main exit code: ${app.process().exitCode})`);
     assert.equal(execFileSync('git', ['-C', repo, 'branch', '--list', 'devdeck/' + name], { encoding: 'utf8' }).trim(), '', 'and its branch');
   });
 
@@ -331,6 +337,6 @@ try {
   failed = true;
   try { const w = await app.firstWindow(); await w.screenshot({ path: join(shots, 'failure.png') }); } catch { /* window gone */ }
 } finally {
-  await closeElectron(app).catch(() => {});
+  await closeElectron(app).catch((e) => { if (failed) console.log('and on the way out:', e?.message ?? e); });
 }
 if (failed) process.exitCode = 1;
