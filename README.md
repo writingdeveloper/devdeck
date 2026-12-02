@@ -16,6 +16,8 @@ See what needs attention, resume the right conversation, and work on a paired PC
 
 </div>
 
+> **1.50.3** fixes a regression in 1.50.2: closing a session no longer ended what the agent had started hidden or detached. [Release notes](docs/releases/1.50.3.md).
+>
 > **1.50.2** ends a rare crash or hang when the app quits (two terminals ending in the same instant), with the terminal library's own fix. [Release notes](docs/releases/1.50.2.md).
 >
 > **1.50.1** fixes links that Claude prints (artifact pages, pull requests) not opening: a click raised a question and then nothing happened. [Release notes](docs/releases/1.50.1.md).

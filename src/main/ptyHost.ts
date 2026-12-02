@@ -103,6 +103,38 @@ export function taskkillTree(pid: number, spawnFn: typeof spawnChild = spawnChil
   });
 }
 
+/** What node-pty returns from spawn(), as far as this file uses it. */
+export interface NodePtyLike {
+  readonly pid: number;
+  onData(cb: (data: string) => void): unknown;
+  onExit(cb: (e: { exitCode: number }) => void): unknown;
+  write(data: string): void;
+  resize(cols: number, rows: number): void;
+  kill(): void;
+}
+
+/**
+ * A node-pty terminal as a PtyProcess.
+ *
+ * The pid is asked for each time, never copied. Since node-pty 0.15 the shell is started only once
+ * the terminal's output pipe has connected, so at the moment spawn() returns the pid is still 0 and
+ * becomes the real one a few milliseconds later. A copy taken at spawn stayed 0 for the terminal's
+ * whole life: the tree kill on close was aimed at pid 0 and did nothing — what an agent had started
+ * hidden or detached outlived its tile again — and the look at which agent a tile is running had
+ * no process to start from.
+ */
+export function fromNodePty(p: NodePtyLike, bundledConpty: boolean): PtyProcess {
+  return {
+    get pid() { return p.pid; },
+    onData: (cb) => { p.onData(cb); },
+    onExit: (cb) => { p.onExit((e) => cb({ exitCode: e.exitCode })); },
+    write: (d) => p.write(d),
+    resize: (c, r) => p.resize(c, r),
+    kill: () => p.kill(),
+    bundledConpty,
+  };
+}
+
 /**
  * Make a pty's kill() take the shell's whole process tree, not only what is attached to its console.
  *

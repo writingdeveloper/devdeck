@@ -5,7 +5,7 @@ import { spawn } from 'node:child_process';
 import { uptime, homedir, tmpdir } from 'node:os';
 import { Store } from './store';
 import { registerIpc } from './ipc';
-import { PtyHost, taskkillTree, withTreeKill, type PtyProcess, type PtySpawn } from './ptyHost';
+import { PtyHost, fromNodePty, taskkillTree, withTreeKill, type PtySpawn } from './ptyHost';
 import { stopBackgroundAgentListing } from './backgroundAgents';
 import { setupTray } from './tray';
 import { registerUpdater } from './updater';
@@ -40,15 +40,7 @@ const realSpawn: PtySpawn = (file, args, opts) => {
   // node-pty's postinstall); without it the terminal falls back to Windows' own ConPTY.
   const bundled = opts.bundledConpty === true && bundledConptyAvailable();
   const p = nodePty.spawn(file, args, { name: 'xterm-256color', cwd: opts.cwd, cols: opts.cols, rows: opts.rows, useConptyDll: bundled });
-  const proc: PtyProcess = {
-    pid: p.pid,
-    onData: (cb) => { p.onData(cb); },
-    onExit: (cb) => { p.onExit((e) => cb({ exitCode: e.exitCode })); },
-    write: (d) => p.write(d),
-    resize: (c, r) => p.resize(c, r),
-    kill: () => p.kill(),
-    bundledConpty: bundled,
-  };
+  const proc = fromNodePty(p, bundled);
   // Closing a tile has to end what the agent started too (MCP servers, hidden dev servers), which
   // node-pty's console-only kill leaves running on Windows — see withTreeKill.
   return process.platform === 'win32' ? withTreeKill(proc, (pid) => taskkillTree(pid)) : proc;

@@ -1,6 +1,6 @@
 import { describe, it, expect, vi } from 'vitest';
 import { EventEmitter } from 'node:events';
-import { PtyHost, MAX_SESSIONS, taskkillTree, withTreeKill, type PtyProcess, type PtySpawn } from './ptyHost';
+import { PtyHost, MAX_SESSIONS, fromNodePty, taskkillTree, withTreeKill, type PtyProcess, type PtySpawn } from './ptyHost';
 
 function fakeProc() {
   let dataCb: (d: string) => void = () => {};
@@ -412,4 +412,32 @@ it('the tree-kill wrapper keeps saying which ConPTY the terminal runs on', () =>
   // Dropping it here made every session look like it ran on Windows' own ConPTY, so the status
   // probe was never answered (found by qa:cockpit-tools).
   expect(withTreeKill(Object.assign(fakeProc(), { bundledConpty: true }), async () => {}).bundledConpty).toBe(true);
+});
+
+describe('a terminal as node-pty hands it over', () => {
+  // node-pty 0.15 learns the shell's pid only once its output pipe has connected: at the moment
+  // spawn() returns it is still 0. Reading it once, there, aimed every tree kill at pid 0.
+  const lateNodePty = () => ({ pid: 0, onData: vi.fn(), onExit: vi.fn(), write: vi.fn(), resize: vi.fn(), kill: vi.fn() });
+
+  it('reports the pid the terminal has when asked, not the one it had when it was created', () => {
+    const p = lateNodePty();
+    const proc = fromNodePty(p, false);
+    expect(proc.pid).toBe(0);
+    p.pid = 4321; // the pipe connected
+    expect(proc.pid).toBe(4321);
+  });
+
+  it('aims the tree kill at the shell that is running when the tile is closed', async () => {
+    const p = lateNodePty();
+    const killed: number[] = [];
+    const wrapped = withTreeKill(fromNodePty(p, false), async (pid) => { killed.push(pid); });
+    p.pid = 4321;
+    wrapped.kill();
+    await vi.waitFor(() => expect(p.kill).toHaveBeenCalled());
+    expect(killed).toEqual([4321]);
+  });
+
+  it('keeps saying which ConPTY it runs on', () => {
+    expect(fromNodePty(lateNodePty(), true).bundledConpty).toBe(true);
+  });
 });
