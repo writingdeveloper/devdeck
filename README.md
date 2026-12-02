@@ -16,6 +16,8 @@ See what needs attention, resume the right conversation, and work on a paired PC
 
 </div>
 
+> **1.50.2** ends a rare crash or hang when the app quits (two terminals ending in the same instant), with the terminal library's own fix. [Release notes](docs/releases/1.50.2.md).
+>
 > **1.50.1** fixes links that Claude prints (artifact pages, pull requests) not opening: a click raised a question and then nothing happened. [Release notes](docs/releases/1.50.1.md).
 >
 > **1.50.0** makes a deck of many sessions smoother still — a tile that is off screen now knows it without asking the document (20 sessions scrolling at once: 13 frames over 50 ms became none) — and moves to Electron 45. [Release notes](docs/releases/1.50.0.md).

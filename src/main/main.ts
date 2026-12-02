@@ -57,8 +57,13 @@ let conptyDll: boolean | null = null;
 function bundledConptyAvailable(): boolean {
   if (conptyDll !== null) return conptyDll;
   try {
-    const dir = path.join(path.dirname(require.resolve('@homebridge/node-pty-prebuilt-multiarch/package.json')), 'build', 'Release', 'conpty');
-    conptyDll = fs.existsSync(path.join(dir, 'conpty.dll')) && fs.existsSync(path.join(dir, 'OpenConsole.exe'));
+    // conpty.dll is loaded from beside the native module, and where that lives depends on the
+    // node-pty release: build/Release up to 0.14, prebuilds/<platform>-<arch> from 0.15. Look in
+    // the same order node-pty does, and only beside the module it will actually load.
+    const pkg = path.dirname(require.resolve('@homebridge/node-pty-prebuilt-multiarch/package.json'));
+    const home = [path.join(pkg, 'build', 'Release'), path.join(pkg, 'build', 'Debug'), path.join(pkg, 'prebuilds', `${process.platform}-${process.arch}`)]
+      .find((d) => fs.existsSync(path.join(d, 'conpty.node')));
+    conptyDll = home !== undefined && fs.existsSync(path.join(home, 'conpty', 'conpty.dll')) && fs.existsSync(path.join(home, 'conpty', 'OpenConsole.exe'));
   } catch { conptyDll = false; }
   return conptyDll;
 }
