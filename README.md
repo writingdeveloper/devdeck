@@ -9,13 +9,15 @@
 See what needs attention, resume the right conversation, and work on a paired PC without screen sharing.
 
 ![License](https://img.shields.io/badge/license-MIT-blue)
-![Platform](https://img.shields.io/badge/platform-Windows%20%7C%20macOS%20%7C%20Linux-0078D6)
+![Platform](https://img.shields.io/badge/platform-Windows%20%7C%20Linux-0078D6)
 ![CI](https://github.com/writingdeveloper/devdeck/actions/workflows/ci.yml/badge.svg)
 
 [Install](#install) · [First session](#first-session) · [Across machines](#working-across-machines) · [Troubleshooting](#troubleshooting) · [Documentation](docs/README.md)
 
 </div>
 
+> **1.50.3** fixes a regression in 1.50.2: closing a session no longer ended what the agent had started hidden or detached. It is also the first release without a macOS build. [Release notes](docs/releases/1.50.3.md).
+>
 > **1.50.2** ends a rare crash or hang when the app quits (two terminals ending in the same instant), with the terminal library's own fix. [Release notes](docs/releases/1.50.2.md).
 >
 > **1.50.1** fixes links that Claude prints (artifact pages, pull requests) not opening: a click raised a question and then nothing happened. [Release notes](docs/releases/1.50.1.md).
@@ -54,16 +56,17 @@ Download a build from [GitHub Releases](https://github.com/writingdeveloper/devd
 | Platform | Package | Local embedded terminal | Link host | Link viewer |
 | --- | --- | --- | --- | --- |
 | Windows x64 | `DevDeck-…-Setup.exe` | Yes | Yes | Yes |
-| macOS Apple Silicon / Intel | `DevDeck-…-arm64.dmg` / `…-x64.dmg` | No; external Terminal.app | No | Yes |
 | Linux | AppImage or `.deb` | No; supported external terminal | No | Yes |
 
-Builds are currently unsigned. Verify that the file came from this repository before approving an OS trust prompt. Unsigned macOS builds do not have a supported automatic update-apply path; download a newer build manually. macOS may ask for Terminal automation permission. AppImage users may need to mark the downloaded file executable.
+Builds are currently unsigned. Verify that the file came from this repository before approving an OS trust prompt. AppImage users may need to mark the downloaded file executable.
+
+**macOS:** no build is published since 1.50.3. It was never run on a real Mac, had no embedded terminal and could not update itself. The code is still in the repository: `npm ci && npm run dist` on a Mac builds a `.dmg`, unsupported. Releases up to 1.50.2 keep theirs.
 
 ## First session
 
 1. Install and sign in to a supported coding-agent CLI **on the machine that will run it**. DevDeck does not install or sign in to providers for you.
 2. Open **Settings** and choose **Add scan root** to discover repositories underneath a folder, or **Add project folder** for one project. Project scanning starts only after you choose locations.
-3. Open **Projects**, choose the intended provider in the Open control, and start or resume a session. On Windows the terminal appears in DevDeck; macOS/Linux use an external terminal for local work.
+3. Open **Projects**, choose the intended provider in the Open control, and start or resume a session. On Windows the terminal appears in DevDeck; Linux uses an external terminal for local work.
 4. Use the sidebar to return to an existing session. Open **Project Memory** for its local resume snapshot, or **Tasks** to plan the next action.
 
 A restored session whose provider conversation no longer exists may start fresh; DevDeck marks that condition instead of promising to reconstruct deleted provider history.
@@ -129,7 +132,7 @@ npm run qa:resilience
 npm run qa:session-sync  # Windows: isolated host + two viewers, no paid provider
 ```
 
-Run Electron harnesses sequentially. CI tests/builds all three operating systems, exercises multilingual UI and accessibility on Linux, and runs Windows metadata synchronization with isolated fixture CLIs. Release gates also run the actual packaged Windows executable. **Passing automated checks is not human visual acceptance, installer/upgrade acceptance, or multi-day real-network validation.**
+Run Electron harnesses sequentially. CI tests/builds Windows and Linux, exercises multilingual UI and accessibility on Linux, and runs Windows metadata synchronization with isolated fixture CLIs. Release gates also run the actual packaged Windows executable. **Passing automated checks is not human visual acceptance, installer/upgrade acceptance, or multi-day real-network validation.**
 
 Detailed commands, artifacts, remaining coverage and manual performance testing: [Quality guide](docs/quality.md). Architecture and future work: [State consistency](docs/state-consistency.md) · [Backlog](docs/backlog.md). Contribution rules: [CONTRIBUTING.md](CONTRIBUTING.md).
 

@@ -16,7 +16,9 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, macos-latest, windows-latest]
+        # No macOS since 1.50.3: no build of it is published (see docs/quality.md). To bring it back,
+        # add macos-latest here and in release.yml; the AppleScript step below is still in place.
+        os: [ubuntu-latest, windows-latest]
     runs-on: ${{ matrix.os }}
     env:
       # The unit tests + tsc don't need the Electron/Playwright binaries — skip the heavy downloads.

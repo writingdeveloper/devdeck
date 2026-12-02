@@ -38,9 +38,9 @@ Do not run these against a live development conversation. Do not equate a short 
 
 ## Release gates
 
-CI builds/tests on Windows, macOS and Linux using Node.js 24. Linux runs accessibility and multilingual journeys. Windows/Linux run resilience and maintenance regressions. Pull requests additionally exercise packaging through the Release workflow without publishing.
+CI builds/tests on Windows and Linux using Node.js 24. macOS left CI and releases in 1.50.3: the build was never run on a real Mac, so a green job said nothing about whether it worked, and unassigned macOS runners held back releases whose changes were for Windows (1.49.1, 1.50.1, 1.50.3). The macOS code paths and `scripts/check-applescript.mjs` are kept; putting `macos-latest` back in the two workflow matrices restores the build. Linux runs accessibility and multilingual journeys. Windows/Linux run resilience and maintenance regressions. Pull requests additionally exercise packaging through the Release workflow without publishing.
 
-Tagged publication waits for the reusable quality workflow and all OS packages. The actual unpacked Windows executable must pass maintenance, resilience and three-app session synchronization harnesses before assets are published. This verifies the packaged layout, not the NSIS installer wizard, OS trust dialogs, macOS signing/notarization or every in-place upgrade scenario.
+Tagged publication waits for the reusable quality workflow and both OS packages (Windows, Linux). The actual unpacked Windows executable must pass maintenance, resilience and three-app session synchronization harnesses before assets are published. This verifies the packaged layout, not the NSIS installer wizard, OS trust dialogs, macOS signing/notarization or every in-place upgrade scenario.
 
 A version bump or passing local checks does not publish a release. Record the exact commit, OS/toolchain, commands, counts, failures and skipped/manual scope in a dated review. Dependency audit results can change without a code change; the scheduled audit checks that case. See the [documentation index](README.md) for the current candidate review and historical evidence.
 

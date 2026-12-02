@@ -35,6 +35,9 @@ const tdir = join(home, '.claude', 'projects', repo.replace(/[^a-zA-Z0-9]/g, '-'
 mkdirSync(tdir, { recursive: true });
 const transcript = join(tdir, sid + '.jsonl');
 const typedLog = join(bin, 'typed.log');
+// One file per fixture agent, named by its pid, holding the pid of the helper it started outside its console.
+const helpers = join(sandbox, 'helpers');
+mkdirSync(helpers, { recursive: true });
 const png = (f) => readFileSync(join(root, f)).toString('base64');
 const at = (min) => new Date(Date.now() - min * 60_000).toISOString();
 const said = (text, min) => ({ type: 'assistant', timestamp: at(min), message: { role: 'assistant', content: [{ type: 'text', text }] } });
@@ -77,6 +80,11 @@ out('─────────────────────────
 // A hyperlink the way Claude Code prints one (OSC 8): the address is in the escape, not in the text.
 out('  report: \\x1b]8;;https://example.com/osc8-target?x=1\\x07OSC8LABEL\\x1b]8;;\\x07\\n');
 out('FIXTURE_READY\\n');
+// What a real agent leaves running outside its console: something started hidden and detached (a dev
+// server, an MCP server). node-pty's own kill does not reach it; closing the session has to.
+const helper = require('child_process').spawn(process.execPath, ['-e', 'setInterval(function () {}, 1e9)'], { detached: true, windowsHide: true, stdio: 'ignore' });
+helper.unref();
+fs.writeFileSync(require('path').join(${JSON.stringify(helpers)}, String(process.pid)), String(helper.pid));
 // Claude Code's status protocol (OSC 7501): ask the terminal, then report once answered.
 const status = (fields) => process.stdout.write('\\x1b]7501;' + fields + '\\x07');
 const b64 = (s) => Buffer.from(s).toString('base64');
@@ -111,6 +119,11 @@ const errors = [];
 let failed = false;
 const check = async (name, fn) => { await fn(); console.log('PASS ' + name); };
 const typed = () => (existsSync(typedLog) ? readFileSync(typedLog, 'utf8') : '');
+const alive = (pid) => { try { process.kill(pid, 0); return true; } catch { return false; } };
+// Every fixture agent that got as far as starting its helper: { agent: pid, helper: pid }.
+const startedHelpers = () => readdirSync(helpers).map((f) => ({ agent: Number(f), helper: Number(readFileSync(join(helpers, f), 'utf8') || 0) })).filter((h) => h.helper > 0);
+// The agent of the workspace session that the clean-up closes, once it is known.
+let workspaceAgent = null;
 const waitTyped = async (needle, ms = 8000) => {
   for (const until = Date.now() + ms; Date.now() < until; await new Promise((r) => setTimeout(r, 100))) if (typed().includes(needle)) return;
   assert.fail(`the session never received ${JSON.stringify(needle)}; got ${JSON.stringify(typed().slice(-200))}`);
@@ -274,6 +287,7 @@ try {
 
   await check('a separate workspace: its own branch and folder, its changes in the header, and a clean-up that warns', async () => {
     const before = await win.locator('#shell-session-groups .shell-session').count();
+    const agentsBefore = new Set(startedHelpers().map((h) => h.agent));
     await win.locator('#ck-header .ck-wt-new').click();
     await win.waitForFunction((n) => document.querySelectorAll('#shell-session-groups .shell-session').length === n + 1, before, { timeout: 20000 });
     await win.waitForSelector('#ck-header .ck-wt-pill');
@@ -289,6 +303,15 @@ try {
     await win.locator('#shell-session-groups .shell-session', { hasText: name }).click();
     await win.waitForFunction(() => document.querySelector('#ck-header .ck-wt-pill')?.textContent?.includes('파일 1 '), null, { timeout: 15000 });
     await win.screenshot({ path: join(shots, '4-workspace.png') });
+    // The workspace's agent is up, helper and all, before its session is closed: a clean-up that only
+    // ever meets a shell still starting says nothing about closing a session that is running. (On a
+    // slow runner the clean-up used to get there first.)
+    for (const until = Date.now() + 30000; Date.now() < until;) {
+      workspaceAgent = startedHelpers().find((h) => !agentsBefore.has(h.agent)) ?? null;
+      if (workspaceAgent) break;
+      await new Promise((r) => setTimeout(r, 250));
+    }
+    assert.ok(workspaceAgent, 'the workspace session started its agent');
     // Cleaning up says what would be lost before anything is.
     await win.locator('#ck-header .ck-wt-clean').click();
     await win.waitForSelector('.ck-confirm-msg');
@@ -306,6 +329,18 @@ try {
     ]) : '';
     assert.equal(existsSync(wt), false, `the workspace folder is gone (app said: ${why}; main exit code: ${app.process().exitCode})`);
     assert.equal(execFileSync('git', ['-C', repo, 'branch', '--list', 'devdeck/' + name], { encoding: 'utf8' }).trim(), '', 'and its branch');
+  });
+
+  await check('closing a session ends what it had started hidden and detached, too', async () => {
+    // The clean-up above closed the workspace's session. Its agent is gone either way — node-pty ends
+    // what is attached to the console. The helper is what only the tree kill reaches, and the tree
+    // kill needs the shell's real pid: 1.50.2 read it before node-pty knew it, and aimed at pid 0.
+    assert.ok(workspaceAgent, 'the workspace check ran and found its agent');
+    const { agent, helper } = workspaceAgent;
+    const seen = () => JSON.stringify({ agent, agentAlive: alive(agent), helper, helperAlive: alive(helper) });
+    for (const until = Date.now() + 10000; (alive(agent) || alive(helper)) && Date.now() < until;) await new Promise((r) => setTimeout(r, 250));
+    assert.equal(alive(agent), false, "the closed session's agent has ended: " + seen());
+    assert.equal(alive(helper), false, 'no helper outlives the session that started it: ' + seen());
   });
 
   await check('Claude\'s own background sessions are listed, the waiting one marked, and open by attaching', async () => {
@@ -338,5 +373,6 @@ try {
   try { const w = await app.firstWindow(); await w.screenshot({ path: join(shots, 'failure.png') }); } catch { /* window gone */ }
 } finally {
   await closeElectron(app).catch((e) => { if (failed) console.log('and on the way out:', e?.message ?? e); });
+  for (const f of existsSync(helpers) ? readdirSync(helpers) : []) { try { process.kill(Number(readFileSync(join(helpers, f), 'utf8'))); } catch { /* already gone, as it should be */ } }
 }
 if (failed) process.exitCode = 1;
